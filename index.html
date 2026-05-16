@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Amazon SP 批量广告 CSV 生成器</title>
+  <title>Amazon Bulk Ad Generator</title>
   <style>
     :root {
       color-scheme: light;
@@ -606,8 +606,8 @@
         <button type="button" data-add-type="manual-keyword">＋ 关键词投放</button>
         <button type="button" data-add-type="manual-product">＋ 商品投放</button>
         <button type="button" data-add-type="auto">＋ 自动广告</button>
-        <button id="copyCsv" type="button">复制 CSV</button>
-        <button id="downloadCsv" class="primary" type="button">下载 CSV</button>
+        <button id="copyXlsx" type="button">复制 XLSX</button>
+        <button id="downloadXlsx" class="primary" type="button">下载 XLSX</button>
       </div>
     </div>
   </header>
@@ -667,7 +667,7 @@
         </div>
       </div>
       <div class="metric-row">
-        <div class="metric"><b id="rowCount">0</b><span>CSV 行</span></div>
+        <div class="metric"><b id="rowCount">0</b><span>XLSX 行</span></div>
         <div class="metric"><b id="campaignCount">0</b><span>Campaign</span></div>
         <div class="metric"><b id="warningCount">0</b><span>提醒</span></div>
       </div>
@@ -675,7 +675,7 @@
         <div id="messages" class="status"></div>
       </div>
       <div class="preview-wrap">
-        <table id="previewTable" aria-label="CSV 预览"></table>
+        <table id="previewTable" aria-label="XLSX 预览"></table>
       </div>
     </aside>
   </main>
@@ -1464,6 +1464,164 @@
       return text;
     }
 
+    function toTsv(rows, columns) {
+      const lines = [columns.map(tsvCell).join("\t")];
+      rows.forEach(row => {
+        lines.push(columns.map(col => tsvCell(rowValue(row, col))).join("\t"));
+      });
+      return lines.join("\r\n");
+    }
+
+    function tsvCell(value) {
+      return String(value ?? "").replace(/\t/g, " ").replace(/\r?\n/g, " ");
+    }
+
+    function toXlsxBlob(rows, columns) {
+      const files = [
+        {
+          name: "[Content_Types].xml",
+          content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+</Types>`
+        },
+        {
+          name: "_rels/.rels",
+          content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`
+        },
+        {
+          name: "xl/workbook.xml",
+          content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+    <sheet name="Bulk Sheet" sheetId="1" r:id="rId1"/>
+  </sheets>
+</workbook>`
+        },
+        {
+          name: "xl/_rels/workbook.xml.rels",
+          content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+</Relationships>`
+        },
+        {
+          name: "xl/worksheets/sheet1.xml",
+          content: worksheetXml(rows, columns)
+        }
+      ];
+      return new Blob([zipStore(files)], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      });
+    }
+
+    function worksheetXml(rows, columns) {
+      const sheetRows = [columns, ...rows.map(row => columns.map(col => rowValue(row, col)))];
+      const body = sheetRows.map((cells, rowIndex) => {
+        const rowNumber = rowIndex + 1;
+        const cellXml = cells.map((value, cellIndex) => {
+          const ref = `${columnName(cellIndex + 1)}${rowNumber}`;
+          const text = xmlEscape(value);
+          return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${text}</t></is></c>`;
+        }).join("");
+        return `<row r="${rowNumber}">${cellXml}</row>`;
+      }).join("");
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetData>${body}</sheetData>
+</worksheet>`;
+    }
+
+    function columnName(index) {
+      let name = "";
+      while (index > 0) {
+        const remainder = (index - 1) % 26;
+        name = String.fromCharCode(65 + remainder) + name;
+        index = Math.floor((index - 1) / 26);
+      }
+      return name;
+    }
+
+    function xmlEscape(value) {
+      return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&apos;");
+    }
+
+    function zipStore(files) {
+      const encoder = new TextEncoder();
+      const localParts = [];
+      const centralParts = [];
+      let offset = 0;
+      files.forEach(file => {
+        const nameBytes = encoder.encode(file.name);
+        const dataBytes = encoder.encode(file.content);
+        const crc = crc32(dataBytes);
+        const localHeader = concatBytes([
+          uint32(0x04034b50), uint16(20), uint16(0x0800), uint16(0), uint16(0), uint16(0),
+          uint32(crc), uint32(dataBytes.length), uint32(dataBytes.length),
+          uint16(nameBytes.length), uint16(0), nameBytes
+        ]);
+        localParts.push(localHeader, dataBytes);
+        centralParts.push(concatBytes([
+          uint32(0x02014b50), uint16(20), uint16(20), uint16(0x0800), uint16(0), uint16(0), uint16(0),
+          uint32(crc), uint32(dataBytes.length), uint32(dataBytes.length),
+          uint16(nameBytes.length), uint16(0), uint16(0), uint16(0), uint16(0),
+          uint32(0), uint32(offset), nameBytes
+        ]));
+        offset += localHeader.length + dataBytes.length;
+      });
+      const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+      const endRecord = concatBytes([
+        uint32(0x06054b50), uint16(0), uint16(0), uint16(files.length), uint16(files.length),
+        uint32(centralSize), uint32(offset), uint16(0)
+      ]);
+      return concatBytes([...localParts, ...centralParts, endRecord]);
+    }
+
+    function crc32(bytes) {
+      let crc = 0xffffffff;
+      for (let index = 0; index < bytes.length; index += 1) {
+        crc ^= bytes[index];
+        for (let bit = 0; bit < 8; bit += 1) {
+          crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+        }
+      }
+      return (crc ^ 0xffffffff) >>> 0;
+    }
+
+    function uint16(value) {
+      const bytes = new Uint8Array(2);
+      new DataView(bytes.buffer).setUint16(0, value, true);
+      return bytes;
+    }
+
+    function uint32(value) {
+      const bytes = new Uint8Array(4);
+      new DataView(bytes.buffer).setUint32(0, value >>> 0, true);
+      return bytes;
+    }
+
+    function concatBytes(parts) {
+      const total = parts.reduce((sum, part) => sum + part.length, 0);
+      const bytes = new Uint8Array(total);
+      let offset = 0;
+      parts.forEach(part => {
+        bytes.set(part, offset);
+        offset += part.length;
+      });
+      return bytes;
+    }
+
     function refresh() {
       const { rows, warnings } = buildRows();
       const columns = parseColumns();
@@ -1472,15 +1630,15 @@
       document.querySelector("#warningCount").textContent = warnings.length;
       renderMessages(warnings, rows.length);
       renderPreview(rows, columns);
-      document.querySelector("#copyCsv").disabled = rows.length === 0;
-      document.querySelector("#downloadCsv").disabled = rows.length === 0;
+      document.querySelector("#copyXlsx").disabled = rows.length === 0;
+      document.querySelector("#downloadXlsx").disabled = rows.length === 0;
       return { rows, columns, warnings };
     }
 
     function renderMessages(warnings, rowCount) {
       const messages = document.querySelector("#messages");
       if (!warnings.length && rowCount > 0) {
-        messages.innerHTML = `<div class="notice ok">校验通过，可下载 CSV。</div>`;
+        messages.innerHTML = `<div class="notice ok">校验通过，可下载 XLSX。</div>`;
         return;
       }
 
@@ -1589,8 +1747,8 @@
       refresh();
     }
 
-    function download(filename, text, type) {
-      const blob = new Blob([text], { type });
+    function download(filename, content, type) {
+      const blob = content instanceof Blob ? content : new Blob([content], { type });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -1668,19 +1826,33 @@
       document.querySelector(selector).addEventListener("change", refresh);
     });
 
-    document.querySelector("#downloadCsv").addEventListener("click", () => {
+    document.querySelector("#downloadXlsx").addEventListener("click", () => {
       const { rows, columns } = refresh();
-      download(filename("csv"), toCsv(rows, columns), "text/csv;charset=utf-8");
+      download(filename("xlsx"), toXlsxBlob(rows, columns));
     });
 
-    document.querySelector("#copyCsv").addEventListener("click", async () => {
+    document.querySelector("#copyXlsx").addEventListener("click", async () => {
       const { rows, columns } = refresh();
-      const csv = toCsv(rows, columns).replace(/^\ufeff/, "");
+      const xlsxBlob = toXlsxBlob(rows, columns);
       try {
-        await navigator.clipboard.writeText(csv);
-        alert("CSV 已复制。");
+        if (navigator.clipboard.write && window.ClipboardItem) {
+          await navigator.clipboard.write([
+            new ClipboardItem({
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": xlsxBlob
+            })
+          ]);
+          alert("XLSX 已复制。");
+          return;
+        }
+        await navigator.clipboard.writeText(toTsv(rows, columns));
+        alert("已复制为可粘贴到 Excel 的表格内容。");
       } catch (error) {
-        alert("复制失败，请使用下载 CSV。");
+        try {
+          await navigator.clipboard.writeText(toTsv(rows, columns));
+          alert("已复制为可粘贴到 Excel 的表格内容。");
+        } catch (fallbackError) {
+          alert("复制失败，请使用下载 XLSX。");
+        }
       }
     });
 

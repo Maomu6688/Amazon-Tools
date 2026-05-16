@@ -1,0 +1,1702 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Amazon SP 批量广告 CSV 生成器</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f1e8;
+      --panel: #fffdf8;
+      --panel-soft: #faf6ec;
+      --ink: #273331;
+      --muted: #728076;
+      --line: #ded4c3;
+      --line-soft: #ebe2d2;
+      --field: #fffaf1;
+      --brand: #6f947f;
+      --brand-dark: #527260;
+      --accent: #d9a6a1;
+      --accent-soft: #f7e8e3;
+      --wood: #c9ad83;
+      --warn: #9d6b2f;
+      --bad: #a65454;
+      --ok: #587c67;
+      --shadow: 0 18px 48px rgba(79, 70, 55, 0.11);
+      --shadow-soft: 0 8px 22px rgba(79, 70, 55, 0.07);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background-color: var(--bg);
+      background-image:
+        url("data:image/svg+xml,%3Csvg width='760' height='420' viewBox='0 0 760 420' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23c9ad83' stroke-opacity='.18' stroke-width='1.2'%3E%3Cpath d='M42 258c74-48 142-48 204 0s130 48 204 0 142-48 204 0'/%3E%3Cpath d='M92 314c58-32 111-32 160 0s103 32 161 0 111-32 160 0'/%3E%3Cpath d='M612 82h86M638 56v86M68 96h96M98 72v72'/%3E%3C/g%3E%3C/svg%3E"),
+        linear-gradient(135deg, rgba(111, 148, 127, 0.14) 0%, rgba(111, 148, 127, 0) 34%),
+        linear-gradient(180deg, rgba(255, 253, 248, 0.82), rgba(245, 241, 232, 0.92));
+      background-attachment: fixed;
+      background-position: right top, left top, center;
+      background-repeat: no-repeat;
+      color: var(--ink);
+      font-family: "Segoe UI", "Microsoft YaHei", Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      isolation: isolate;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background-image:
+        repeating-linear-gradient(0deg, rgba(255,255,255,0.23) 0, rgba(255,255,255,0.23) 1px, transparent 1px, transparent 7px),
+        repeating-linear-gradient(90deg, rgba(157,131,92,0.05) 0, rgba(157,131,92,0.05) 1px, transparent 1px, transparent 11px);
+      opacity: 0.72;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: rgba(250, 246, 236, 0.9);
+      border-bottom: 1px solid var(--line);
+      backdrop-filter: blur(14px);
+      box-shadow: 0 10px 26px rgba(79, 70, 55, 0.07);
+    }
+
+    .topbar {
+      width: min(1480px, calc(100vw - 40px));
+      margin: 0 auto;
+      padding: 18px 0 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 24px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(21px, 2vw, 28px);
+      letter-spacing: 0;
+      color: #24322f;
+      line-height: 1.18;
+    }
+
+    .subtitle {
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 13px;
+      max-width: 760px;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: flex-end;
+      align-items: center;
+    }
+
+    button,
+    .file-label {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--ink);
+      border-radius: 8px;
+      min-height: 40px;
+      padding: 9px 14px;
+      font: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      white-space: nowrap;
+      box-shadow: 0 2px 0 rgba(120, 97, 64, 0.04);
+      transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+    }
+
+    button:hover,
+    .file-label:hover {
+      border-color: #c7b392;
+      background: #fff8ec;
+      box-shadow: var(--shadow-soft);
+      transform: translateY(-1px);
+    }
+
+    button.primary {
+      background: var(--brand);
+      color: #fff;
+      border-color: var(--brand);
+      box-shadow: 0 10px 22px rgba(82, 114, 96, 0.2);
+    }
+
+    button.primary:hover {
+      background: var(--brand-dark);
+      border-color: var(--brand-dark);
+    }
+
+    button.danger {
+      color: var(--bad);
+      border-color: #e8c5c1;
+      background: #fff8f7;
+    }
+
+    button.icon {
+      width: 36px;
+      padding: 0;
+      font-weight: 700;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    input,
+    select,
+    textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      background: var(--field);
+      color: var(--ink);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font: inherit;
+      min-height: 42px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+    }
+
+    textarea {
+      min-height: 112px;
+      resize: vertical;
+      font-family: Consolas, "Microsoft YaHei", monospace;
+      line-height: 1.42;
+    }
+
+    input:focus,
+    select:focus,
+    textarea:focus {
+      outline: 3px solid rgba(111, 148, 127, 0.18);
+      border-color: var(--brand);
+      background: #fffdf8;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 6px;
+      color: #354640;
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    .shell {
+      width: min(1560px, calc(100vw - 40px));
+      margin: 22px auto 42px;
+      display: grid;
+      grid-template-columns: minmax(720px, 1fr) minmax(380px, 460px);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .panel {
+      background: rgba(255, 253, 248, 0.94);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      backdrop-filter: blur(6px);
+    }
+
+    aside.panel {
+      position: sticky;
+      top: 104px;
+      max-height: calc(100vh - 124px);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .panel-head {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      background: rgba(250, 246, 236, 0.72);
+    }
+
+    .panel-head h2 {
+      margin: 0;
+      font-size: 17px;
+      letter-spacing: 0;
+      color: #24322f;
+    }
+
+    .panel-body {
+      padding: 20px 22px;
+    }
+
+    .grid {
+      display: grid;
+      gap: 16px;
+    }
+
+    .grid.cols-2 {
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    }
+
+    .grid.cols-3 {
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    }
+
+    .grid.cols-4 {
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    }
+
+    .placement-grid > div {
+      min-width: 0;
+    }
+
+    .grid.cols-4.placement-grid {
+      grid-template-columns: repeat(2, minmax(260px, 1fr));
+    }
+
+    .placement-grid label {
+      min-height: 36px;
+      display: flex;
+      align-items: flex-end;
+      line-height: 1.35;
+    }
+
+    .hint {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .strategy-select {
+      display: grid;
+      grid-template-columns: auto minmax(140px, 190px);
+      align-items: center;
+      gap: 8px;
+    }
+
+    .strategy-select label {
+      margin: 0;
+      white-space: nowrap;
+    }
+
+    .tab {
+      border-radius: 999px;
+      padding: 7px 12px;
+      min-height: 32px;
+      font-size: 13px;
+    }
+
+    .tab.active {
+      background: #edf5ee;
+      color: #3f6f62;
+      border-color: #b7cfbd;
+      font-weight: 700;
+    }
+
+    .campaign-list {
+      display: grid;
+      gap: 18px;
+    }
+
+    .campaign {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+      background: rgba(255, 253, 248, 0.98);
+      box-shadow: var(--shadow-soft);
+    }
+
+    .campaign-title {
+      padding: 14px 16px;
+      background: linear-gradient(180deg, #fbf7ef 0%, #f7f2e7 100%);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .campaign-title strong {
+      display: block;
+      font-size: 15px;
+      color: #24322f;
+    }
+
+    .campaign-title span {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 2px;
+    }
+
+    .campaign-body {
+      padding: 20px 22px;
+    }
+
+    .checkbox-line {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      min-height: 36px;
+    }
+
+    .checkbox-line label {
+      margin: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 500;
+      color: #33433d;
+    }
+
+    .checkbox-line input {
+      width: 16px;
+      height: 16px;
+      min-height: 16px;
+      padding: 0;
+    }
+
+    .status {
+      display: grid;
+      gap: 8px;
+    }
+
+    .metric-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid var(--line);
+      background: #fbf7ef;
+    }
+
+    .metric {
+      padding: 14px 12px;
+      border-right: 1px solid var(--line);
+    }
+
+    .metric:last-child {
+      border-right: 0;
+    }
+
+    .metric b {
+      display: block;
+      font-size: 22px;
+      line-height: 1.1;
+      color: #2f4c40;
+    }
+
+    .metric span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .notice {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #fbf7ef;
+      color: #3b4b45;
+    }
+
+    .notice.warn {
+      border-color: #e3c696;
+      background: #fff7e8;
+      color: #765421;
+    }
+
+    .notice.bad {
+      border-color: #e2b8b3;
+      background: #fff4f2;
+      color: #834040;
+    }
+
+    .notice.ok {
+      border-color: #bfd8c4;
+      background: #f0f7ef;
+      color: #385f4c;
+    }
+
+    .preview-wrap {
+      overflow: auto;
+      border-top: 1px solid var(--line);
+      max-height: none;
+      flex: 1;
+      min-height: 320px;
+      background: #fffdf8;
+    }
+
+    .preview-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .preview-collapsed .metric-row,
+    .preview-collapsed .panel-body.status,
+    .preview-collapsed .preview-wrap {
+      display: none;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 1120px;
+      font-size: 12px;
+    }
+
+    th,
+    td {
+      border-right: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      padding: 8px 9px;
+      text-align: left;
+      vertical-align: top;
+      white-space: nowrap;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      background: #f2eadb;
+      z-index: 1;
+      color: #33433d;
+      font-weight: 700;
+    }
+
+    td.empty {
+      color: #b5aa99;
+    }
+
+    .footer-note {
+      color: var(--muted);
+      font-size: 12px;
+      padding: 12px 16px;
+      border-top: 1px solid var(--line);
+      background: #fbf7ef;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .visually-hidden-control {
+      display: none !important;
+    }
+
+    .suggestion-note {
+      border-bottom: 1px solid var(--line);
+      padding: 12px 20px;
+      background: #fff8ed;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    @media (max-width: 1120px) {
+      .shell {
+        grid-template-columns: 1fr;
+      }
+
+      aside.panel {
+        position: static;
+        max-height: none;
+      }
+
+      .topbar {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .actions {
+        justify-content: flex-start;
+      }
+    }
+
+    @media (max-width: 760px) {
+      .topbar,
+      .shell {
+        width: min(100vw - 22px, 1480px);
+      }
+
+      .topbar {
+        padding: 14px 0;
+      }
+
+      .panel-head,
+      .campaign-title {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .panel-body,
+      .campaign-body {
+        padding: 16px 14px;
+      }
+
+      .actions,
+      .preview-actions {
+        width: 100%;
+        justify-content: flex-start;
+      }
+
+      button,
+      .file-label {
+        min-height: 38px;
+      }
+
+      header .actions button {
+        flex: 1 1 140px;
+      }
+
+      .grid.cols-2,
+      .grid.cols-3,
+      .grid.cols-4 {
+        grid-template-columns: 1fr;
+      }
+
+      .metric-row {
+        grid-template-columns: 1fr;
+      }
+
+      .metric {
+        border-right: 0;
+      }
+
+      table {
+        min-width: 980px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="topbar">
+      <div>
+        <h1>亚马逊批量创建广告生成器</h1>
+        <div class="subtitle">免责声明：该工具不可做为商用和传播，否则本人概不负责；如有任何问题或建议请联系我（微信号：Cyan.）。
+        </div>
+      </div>
+      <div class="actions">
+        <button type="button" data-add-type="manual-keyword">＋ 关键词投放</button>
+        <button type="button" data-add-type="manual-product">＋ 商品投放</button>
+        <button type="button" data-add-type="auto">＋ 自动广告</button>
+        <button id="copyCsv" type="button">复制 CSV</button>
+        <button id="downloadCsv" class="primary" type="button">下载 CSV</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>广告内容</h2>
+        <div class="actions">
+          <button id="loadKeywordExample" type="button">载入关键词投放示例</button>
+          <button id="loadProductExample" type="button">载入商品投放示例</button>
+          <button id="loadMixedExample" type="button">载入混合示例</button>
+          <button id="resetAll" type="button">清空重置</button>
+        </div>
+      </div>
+      <div class="panel-head">
+        <h2>全局设置（Global settings）</h2>
+      </div>
+      <div class="suggestion-note">
+        建议：先填写全局设置，再添加广告活动。全局设置会覆盖每个广告活动的默认值，但不影响已添加广告活动的现有设置。
+      </div>
+      <div class="panel-body">
+        <div class="grid cols-4">
+          <div>
+            <label for="accountTag">文件命名（File name）</label>
+            <input id="accountTag" placeholder="例如：US-Summer">
+          </div>
+          <div class="visually-hidden-control">
+            <label for="defaultState">默认状态（Default state）</label>
+            <select id="defaultState">
+              <option value="Enabled">启用（Enabled）</option>
+            </select>
+          </div>
+          <div>
+            <label for="defaultBidding">竞价策略（Bidding strategy）</label>
+            <select id="defaultBidding">
+              <option value="Dynamic bids - down only">动态竞价 - 仅降低 （Dynamic bids - down only）</option>
+              <option value="Dynamic bids - up and down">动态竞价 - 提高和降低 （Dynamic bids - up and down）</option>
+              <option value="Fixed bid">固定竞价（Fixed bids）</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="panel-body" style="border-top:1px solid var(--line)">
+        <div id="campaignList" class="campaign-list"></div>
+      </div>
+      <div class="footer-note">
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="panel-head">
+        <h2>输出示例</h2>
+        <div class="preview-actions">
+          <button id="togglePreview" type="button">折叠预览</button>
+          <button id="backToTop" type="button">回到顶部</button>
+        </div>
+      </div>
+      <div class="metric-row">
+        <div class="metric"><b id="rowCount">0</b><span>CSV 行</span></div>
+        <div class="metric"><b id="campaignCount">0</b><span>Campaign</span></div>
+        <div class="metric"><b id="warningCount">0</b><span>提醒</span></div>
+      </div>
+      <div class="panel-body status">
+        <div id="messages" class="status"></div>
+      </div>
+      <div class="preview-wrap">
+        <table id="previewTable" aria-label="CSV 预览"></table>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const DEFAULT_COLUMNS = [
+      "Product",
+      "Entity",
+      "Operation",
+      "Campaign ID",
+      "Ad Group ID",
+      "Portfolio ID",
+      "Ad ID",
+      "Keyword ID",
+      "Product Targeting ID",
+      "Campaign Name",
+      "Ad Group Name",
+      "Start Date",
+      "End Date",
+      "Targeting Type",
+      "State",
+      "Daily Budget",
+      "SKU",
+      "Ad Group Default Bid",
+      "Bid",
+      "Keyword Text",
+      "Native Language Keyword",
+      "Native Language Locale",
+      "Match Type",
+      "Bidding Strategy",
+      "Placement",
+      "Percentage",
+      "Product Targeting Expression",
+      "Audience ID",
+      "Shopper Cohort Percentage",
+      "Shopper Cohort Type"
+    ];
+
+    const SHOPPER_COHORT_TYPE = "细分受众群";
+
+    const campaignList = document.querySelector("#campaignList");
+    let campaigns = [];
+    let activePreset = "manual-keyword";
+
+    function uid() {
+      return "c_" + Math.random().toString(36).slice(2, 9);
+    }
+
+    function todayISO() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    function autoAdGroupName(now = new Date()) {
+      const month = now.getMonth() + 1;
+      const day = now.getDate();
+      const year = now.getFullYear();
+      const hours = String(now.getHours()).padStart(2, "0");
+      const minutes = String(now.getMinutes()).padStart(2, "0");
+      const seconds = String(now.getSeconds()).padStart(2, "0");
+      const milliseconds = String(now.getMilliseconds()).padStart(3, "0");
+      return `广告组 - ${month}/${day}/${year}${hours}:${minutes}:${seconds}.${milliseconds}`;
+    }
+
+    function newCampaign(type = activePreset) {
+      const targetingType = type === "auto" ? "Auto" : "Manual";
+      const suffix = campaigns.length + 1;
+      return {
+        id: uid(),
+        type,
+        campaignName: `SP-${type === "auto" ? "Auto" : type === "manual-product" ? "PAT" : "KW"}-${suffix}`,
+        adGroupName: "",
+        startDate: todayISO(),
+        endDate: "",
+        targetingType,
+        dailyBudget: "20",
+        defaultBid: "0.75",
+        campaignCount: "1",
+        adGroupCount: "1",
+        targetBid: "0.75",
+        state: "Enabled",
+        biddingStrategy: "",
+        skus: "",
+        keywords: "",
+        matchBroad: type === "manual-keyword",
+        matchPhrase: type === "manual-keyword",
+        matchExact: type === "manual-keyword",
+        productTargets: "",
+        negativeExact: "",
+        negativePhrase: "",
+        autoClose: false,
+        autoLoose: false,
+        autoSubstitutes: false,
+        autoComplements: false,
+        topSearchPct: "",
+        restSearchPct: "",
+        productPagePct: "",
+        audienceId: "",
+        shopperCohortPercentage: "",
+        shopperCohortType: ""
+      };
+    }
+
+    function splitLines(value) {
+      return String(value || "")
+        .split(/\r?\n|,/)
+        .map(item => item.trim())
+        .filter(Boolean);
+    }
+
+    function parseBidList(value) {
+      const bids = splitLines(value);
+      return bids.filter(bid => /^\d+(\.\d+)?$/.test(bid));
+    }
+
+    function bidSuffix(value) {
+      return String(value).replace(/\./g, "");
+    }
+
+    function parsePositiveCount(value) {
+      const count = parseInt(value, 10);
+      if (!Number.isFinite(count) || count < 1) return 1;
+      return Math.min(count, 100);
+    }
+
+    function formatBulkDate(value) {
+      return String(value || "").replace(/-/g, "");
+    }
+
+    function normalizeAsin(value) {
+      return value.trim().toUpperCase();
+    }
+
+    function normalizeState(value) {
+      return "Enabled";
+    }
+
+    function parseColumns() {
+      return DEFAULT_COLUMNS.slice();
+    }
+
+    function field(id, key, value) {
+      return `[data-id="${id}"][data-key="${key}"]`;
+    }
+
+    function renderCampaigns() {
+      campaignList.innerHTML = campaigns.map((campaign, index) => {
+        const selectedState = normalizeState(campaign.state);
+        const typeLabel = campaign.type === "auto" ? "自动广告" : campaign.type === "manual-product" ? "手动商品投放" : "手动关键词";
+        const keywordClass = campaign.type === "manual-keyword" ? "" : "hidden";
+        const productClass = campaign.type === "manual-product" ? "" : "hidden";
+        const autoClass = campaign.type === "auto" ? "" : "hidden";
+        const targetHint = campaign.type === "manual-keyword"
+          ? "每行一个关键词；勾选多个匹配方式会自动拆成多行。"
+          : campaign.type === "manual-product"
+            ? "每行一个竞品 ASIN，输出为 asin=\"B0...\" 表达式。"
+            : "自动广告通常不需要填写投放词，按广告组默认竞价创建。";
+
+        return `
+          <article class="campaign" data-card="${campaign.id}">
+            <div class="campaign-title">
+              <div>
+                <strong>${index + 1}. ${escapeHtml(campaign.campaignName || "未命名 Campaign")}</strong>
+                <span>${typeLabel} · ${escapeHtml(campaign.adGroupName || "自动生成广告组名称")}</span>
+              </div>
+              <div class="actions">
+                <button class="icon" title="复制" type="button" data-action="duplicate" data-id="${campaign.id}">⧉</button>
+                <button class="icon danger" title="删除" type="button" data-action="remove" data-id="${campaign.id}">×</button>
+              </div>
+            </div>
+            <div class="campaign-body grid">
+              <div class="grid cols-4">
+                <div>
+                  <label>广告类型（Advertising types）</label>
+                  <select ${bind(campaign.id, "type")}>
+                    <option value="manual-keyword"${campaign.type === "manual-keyword" ? " selected" : ""}>手动关键词</option>
+                    <option value="manual-product"${campaign.type === "manual-product" ? " selected" : ""}>手动商品投放</option>
+                    <option value="auto"${campaign.type === "auto" ? " selected" : ""}>自动广告</option>
+                  </select>
+                </div>
+                <div>
+                  <label>广告活动名称（Campaign name）</label>
+                  <input ${bind(campaign.id, "campaignName")} value="${attr(campaign.campaignName)}" placeholder="SP-KW-Product-Exact">
+                </div>
+                <div>
+                  <label>广告组名称（Ad group name）</label>
+                  <input ${bind(campaign.id, "adGroupName")} value="${attr(campaign.adGroupName)}" placeholder="留空自动生成：广告组 - M/D/YYYYHH:mm:ss.SSS">
+                </div>
+                <div class="visually-hidden-control">
+                  <label>状态（State）</label>
+                  <select ${bind(campaign.id, "state")}>
+                    <option value="Enabled"${selectedState === "Enabled" ? " selected" : ""}>启用（Enabled）</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid cols-4">
+                <div>
+                  <label>开始日期（Start date）</label>
+                  <input type="date" ${bind(campaign.id, "startDate")} value="${attr(campaign.startDate)}">
+                </div>
+                <div>
+                  <label>结束日期（End date）</label>
+                  <input type="date" ${bind(campaign.id, "endDate")} value="${attr(campaign.endDate)}">
+                </div>
+                <div>
+                  <label>广告预算（Daily budget）</label>
+                  <input inputmode="decimal" ${bind(campaign.id, "dailyBudget")} value="${attr(campaign.dailyBudget)}" placeholder="20">
+                </div>
+                <div>
+                  <label>广告组默认竞价（Default bid）</label>
+                  <input inputmode="decimal" ${bind(campaign.id, "defaultBid")} value="${attr(campaign.defaultBid)}" placeholder="0.75">
+                </div>
+                <div>
+                  <label>广告组数量（Ad group count）</label>
+                  <input type="number" min="1" step="1" ${bind(campaign.id, "adGroupCount")} value="${attr(campaign.adGroupCount)}" placeholder="大于1可以复制多个广告组">
+                </div>
+                <div>
+                  <label>广告活动数量（Campaign count）</label>
+                  <input type="number" min="1" step="1" ${bind(campaign.id, "campaignCount")} value="${attr(campaign.campaignCount)}" placeholder="大于1可以复制多个广告活动">
+                </div>
+              </div>
+
+              <div class="grid cols-4 placement-grid">
+                <div>
+                  <label>竞价（Bid）</label>
+                  <input inputmode="text" ${bind(campaign.id, "targetBid")} value="${attr(campaign.targetBid)}" placeholder="多个竞价用英文逗号分隔">
+                </div>
+                <div>
+                  <label>竞价策略（Bidding strategy）</label>
+                  <select ${bind(campaign.id, "biddingStrategy")}>
+                    <option value=""${campaign.biddingStrategy === "" ? " selected" : ""}>全局默认（Global Default）</option>
+                    <option value="Dynamic bids - down only"${campaign.biddingStrategy === "Dynamic bids - down only" ? " selected" : ""}>动态竞价 - 仅降低（Dynamic bids - down only）</option>
+                    <option value="Dynamic bids - up and down"${campaign.biddingStrategy === "Dynamic bids - up and down" ? " selected" : ""}>动态竞价 - 提高和降低（Dynamic bids - up and down）</option>
+                    <option value="Fixed bid"${campaign.biddingStrategy === "Fixed bid" ? " selected" : ""}>固定竞价（Fixed bid）</option>
+                  </select>
+                </div>
+                <div>
+                  <label>搜索结果顶部（Top of search %）</label>
+                  <input inputmode="numeric" ${bind(campaign.id, "topSearchPct")} value="${attr(campaign.topSearchPct)}" placeholder="可留空">
+                </div>
+                <div>
+                  <label>搜索结果的其余位置（Rest of search %）</label>
+                  <input inputmode="numeric" ${bind(campaign.id, "restSearchPct")} value="${attr(campaign.restSearchPct)}" placeholder="可留空">
+                </div>
+                <div>
+                  <label>商品页面（Product Pages %）</label>
+                  <input inputmode="numeric" ${bind(campaign.id, "productPagePct")} value="${attr(campaign.productPagePct)}" placeholder="可留空">
+                </div>
+              </div>
+
+              <div>
+                <label>投放SKU（Target SKU）</label>
+                <textarea ${bind(campaign.id, "skus")} placeholder="多个SKU用英文逗号分隔">${escapeHtml(campaign.skus)}</textarea>
+              </div>
+
+              <div class="grid cols-3">
+                <div>
+                  <label>更改受众 (Change audience)</label>
+                  <select ${bind(campaign.id, "audienceId")}>
+                    <option value=""${campaign.audienceId === "" ? " selected" : ""}>可留空</option>
+                    <option value="413580582382876358"${campaign.audienceId === "413580582382876358" ? " selected" : ""}>Clicked or Added brand's product to cart</option>
+                    <option value="412978094962770620"${campaign.audienceId === "412978094962770620" ? " selected" : ""}>High interest based on shopping history</option>
+                    <option value="430778787414928818"${campaign.audienceId === "430778787414928818" ? " selected" : ""}>Purchased brand's product</option>
+                  </select>
+                </div>
+                <div>
+                  <label>调整出价（Adjust bids %）</label>
+                  <input inputmode="numeric" ${bind(campaign.id, "shopperCohortPercentage")} value="${attr(campaign.shopperCohortPercentage)}" placeholder="可留空">
+                </div>
+                <div class="hidden">
+                  <label>Shopper Cohort Type</label>
+                  <input ${bind(campaign.id, "shopperCohortType")} value="${attr(campaign.shopperCohortType)}" placeholder="可留空">
+                </div>
+              </div>
+
+              <div class="${keywordClass}">
+                <div class="grid cols-2">
+                  <div>
+                    <label>关键词投放（Keyword targeting）</label>
+                    <textarea ${bind(campaign.id, "keywords")} placeholder="stainless steel water bottle&#10;insulated tumbler">${escapeHtml(campaign.keywords)}</textarea>
+                    <div class="hint">${targetHint}</div>
+                  </div>
+                  <div>
+                    <label>匹配方式（Match type）</label>
+                    <div class="checkbox-line">
+                      <label><input type="checkbox" ${bind(campaign.id, "matchBroad")} ${campaign.matchBroad ? "checked" : ""}>Broad</label>
+                      <label><input type="checkbox" ${bind(campaign.id, "matchPhrase")} ${campaign.matchPhrase ? "checked" : ""}>Phrase</label>
+                      <label><input type="checkbox" ${bind(campaign.id, "matchExact")} ${campaign.matchExact ? "checked" : ""}>Exact</label>
+                    </div>
+                    <div class="hint">同一个关键词可同时生成 broad / phrase / exact。</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="${productClass}">
+                <label>商品投放ASIN（Product targets ASIN）</label>
+                <textarea ${bind(campaign.id, "productTargets")} placeholder="B0XXXXXXX1&#10;B0XXXXXXX2">${escapeHtml(campaign.productTargets)}</textarea>
+                <div class="hint">${targetHint}</div>
+              </div>
+
+              <div class="${autoClass}">
+                <label>自动广告投放组</label>
+                <div class="checkbox-line">
+                  <label><input type="checkbox" ${bind(campaign.id, "autoClose")} ${campaign.autoClose ? "checked" : ""}>紧密匹配（close-match）</label>
+                  <label><input type="checkbox" ${bind(campaign.id, "autoLoose")} ${campaign.autoLoose ? "checked" : ""}>宽泛匹配（loose-match）</label>
+                  <label><input type="checkbox" ${bind(campaign.id, "autoSubstitutes")} ${campaign.autoSubstitutes ? "checked" : ""}>同类商品（substitutes）</label>
+                  <label><input type="checkbox" ${bind(campaign.id, "autoComplements")} ${campaign.autoComplements ? "checked" : ""}>关联商品（complements）</label>
+                </div>
+              </div>
+
+              <div class="grid cols-2">
+                <div>
+                  <label>否定精准（Negative exact）</label>
+                  <textarea ${bind(campaign.id, "negativeExact")} placeholder="每行一个否定词">${escapeHtml(campaign.negativeExact)}</textarea>
+                </div>
+                <div>
+                  <label>否定词组（Negative phrase）</label>
+                  <textarea ${bind(campaign.id, "negativePhrase")} placeholder="每行一个否定词">${escapeHtml(campaign.negativePhrase)}</textarea>
+                </div>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function bind(id, key) {
+      return `data-id="${id}" data-key="${key}"`;
+    }
+
+    function attr(value) {
+      return escapeHtml(value).replace(/"/g, "&quot;");
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function getGlobalState() {
+      return {
+        accountTag: document.querySelector("#accountTag").value.trim(),
+        defaultState: document.querySelector("#defaultState").value,
+        defaultBidding: document.querySelector("#defaultBidding").value
+      };
+    }
+
+    function cohortFields(campaign) {
+      return {
+        "Audience ID": campaign.audienceId,
+        "Shopper Cohort Percentage": campaign.shopperCohortPercentage,
+        "Shopper Cohort Type": campaign.audienceId ? SHOPPER_COHORT_TYPE : ""
+      };
+    }
+
+    function hasCohortFields(campaign) {
+      return Boolean(String(campaign.audienceId || "").trim());
+    }
+
+    function pushAudienceBiddingAdjustmentRow(rows, details) {
+      const { product, campaign, campaignKey, campaignName } = details;
+      if (!hasCohortFields(campaign)) return;
+      rows.push(compactRow({
+        Product: product,
+        Entity: "Bidding Adjustment",
+        Operation: "Create",
+        "Campaign ID": campaignKey,
+        "Campaign Name": campaignName,
+        ...cohortFields(campaign)
+      }));
+    }
+
+    function buildRows() {
+      const global = getGlobalState();
+      const rows = [];
+      const warnings = [];
+
+      const expandedCampaigns = [];
+      campaigns.forEach((campaign, index) => {
+        const bids = parseBidList(campaign.targetBid);
+        const campaignCount = parsePositiveCount(campaign.campaignCount);
+        const fallbackBid = campaign.targetBid || campaign.defaultBid;
+        const bidList = bids.length ? bids : [fallbackBid];
+        bidList.forEach(bid => {
+          for (let campaignIndex = 1; campaignIndex <= campaignCount; campaignIndex += 1) {
+            const baseName = campaign.campaignName.trim();
+            const bidPart = bidList.length > 1 ? `-BID-${bidSuffix(bid)}` : "";
+            const campaignPart = campaignCount > 1 ? `-C${campaignIndex}` : "";
+            expandedCampaigns.push({
+              ...campaign,
+              sourceIndex: index,
+              campaignName: `${baseName}${bidPart}${campaignPart}`,
+              targetBid: bid
+            });
+          }
+        });
+      });
+
+      expandedCampaigns.forEach((campaign, index) => {
+        const number = campaign.sourceIndex + 1;
+        const campaignName = campaign.campaignName.trim();
+        const adGroupName = campaign.adGroupName.trim() || autoAdGroupName();
+        const campaignKey = campaignName || `campaign-${number}`;
+        const adGroupKey = `${campaignKey}-${adGroupName}`;
+        const state = normalizeState(campaign.state || global.defaultState);
+        const biddingStrategy = campaign.biddingStrategy || global.defaultBidding;
+        const targetingType = campaign.type === "auto" ? "AUTO" : "MANUAL";
+        const product = "Sponsored Products";
+        const products = splitLines(campaign.skus).map(value => ({ sku: value }));
+        const bidValues = parseBidList(campaign.targetBid);
+        const targetBid = bidValues[0] || campaign.defaultBid;
+        const adGroupCount = parsePositiveCount(campaign.adGroupCount);
+
+        if (!campaignName) warnings.push(`第 ${number} 个方案缺少 Campaign Name。`);
+        if (!campaign.startDate) warnings.push(`第 ${number} 个方案缺少 Start Date。`);
+        if (!campaign.dailyBudget) warnings.push(`第 ${number} 个方案缺少 Daily Budget。`);
+        if (!campaign.defaultBid) warnings.push(`第 ${number} 个方案缺少 Ad Group Default Bid。`);
+        if (!products.length) warnings.push(`第 ${number} 个方案没有广告 SKU。`);
+        if (!bidValues.length) warnings.push(`第 ${number} 个方案的 Target Bid 格式不正确，请使用 0.75 或 0.75,0.8 这种格式。`);
+
+        rows.push(compactRow({
+          Product: product,
+          Entity: "Campaign",
+          Operation: "Create",
+          "Campaign ID": campaignKey,
+          "Campaign Name": campaignName,
+          "Start Date": formatBulkDate(campaign.startDate),
+          "End Date": formatBulkDate(campaign.endDate),
+          "Targeting Type": targetingType,
+          State: state,
+          "Daily Budget": campaign.dailyBudget,
+          "Bidding Strategy": biddingStrategy
+        }));
+
+        rows.push(compactRow({
+          Product: product,
+          Entity: "Ad Group",
+          Operation: "Create",
+          "Campaign ID": campaignKey,
+          "Ad Group ID": adGroupKey,
+          "Campaign Name": campaignName,
+          "Ad Group Name": adGroupName,
+          State: state,
+          "Ad Group Default Bid": campaign.defaultBid
+        }));
+
+        pushAudienceBiddingAdjustmentRow(rows, {
+          product,
+          campaign,
+          campaignKey,
+          campaignName
+        });
+
+        products.forEach(item => {
+          rows.push(compactRow({
+            Product: product,
+            Entity: "Product Ad",
+            Operation: "Create",
+            "Campaign ID": campaignKey,
+            "Ad Group ID": adGroupKey,
+            "Campaign Name": campaignName,
+            "Ad Group Name": adGroupName,
+            State: state,
+            SKU: item.sku
+          }));
+        });
+
+        if (campaign.type === "manual-keyword") {
+          const matches = [];
+          if (campaign.matchBroad) matches.push("broad");
+          if (campaign.matchPhrase) matches.push("phrase");
+          if (campaign.matchExact) matches.push("exact");
+
+          const keywords = splitLines(campaign.keywords);
+          if (!keywords.length) warnings.push(`第 ${number} 个手动关键词方案没有关键词。`);
+          if (!matches.length) warnings.push(`第 ${number} 个手动关键词方案没有选择匹配方式。`);
+
+          keywords.forEach(keyword => {
+            matches.forEach(match => {
+              rows.push(compactRow({
+                Product: product,
+                Entity: "Keyword",
+                Operation: "Create",
+                "Campaign ID": campaignKey,
+                "Ad Group ID": adGroupKey,
+                "Campaign Name": campaignName,
+                "Ad Group Name": adGroupName,
+                State: state,
+                Bid: targetBid,
+                "Keyword Text": keyword,
+                "Match Type": match
+              }));
+            });
+          });
+        }
+
+        if (campaign.type === "manual-product") {
+          const targets = splitLines(campaign.productTargets).map(normalizeAsin);
+          if (!targets.length) warnings.push(`第 ${number} 个商品投放方案没有目标 ASIN。`);
+          targets.forEach(asin => {
+            rows.push(compactRow({
+              Product: product,
+              Entity: "Product Targeting",
+              Operation: "Create",
+              "Campaign ID": campaignKey,
+              "Ad Group ID": adGroupKey,
+              "Campaign Name": campaignName,
+              "Ad Group Name": adGroupName,
+              State: state,
+              Bid: targetBid,
+              "Product Targeting Expression": `asin="${asin}"`
+            }));
+          });
+        }
+
+        if (campaign.type === "auto") {
+          const autoTargets = [
+            { expression: "close-match", enabled: campaign.autoClose },
+            { expression: "loose-match", enabled: campaign.autoLoose },
+            { expression: "substitutes", enabled: campaign.autoSubstitutes },
+            { expression: "complements", enabled: campaign.autoComplements }
+          ];
+          autoTargets.forEach(target => {
+            rows.push(compactRow({
+              Product: product,
+              Entity: "Product Targeting",
+              Operation: "Create",
+              "Campaign ID": campaignKey,
+              "Ad Group ID": adGroupKey,
+              "Campaign Name": campaignName,
+              "Ad Group Name": adGroupName,
+              State: target.enabled ? "Enabled" : "Paused",
+              Bid: targetBid,
+              "Product Targeting Expression": target.expression
+            }));
+          });
+        }
+
+        splitLines(campaign.negativeExact).forEach(keyword => {
+          rows.push(compactRow({
+            Product: product,
+            Entity: "Negative Keyword",
+            Operation: "Create",
+            "Campaign ID": campaignKey,
+            "Ad Group ID": adGroupKey,
+            "Campaign Name": campaignName,
+            "Ad Group Name": adGroupName,
+            State: state,
+            "Keyword Text": keyword,
+            "Match Type": "negativeExact"
+          }));
+        });
+
+        splitLines(campaign.negativePhrase).forEach(keyword => {
+          rows.push(compactRow({
+            Product: product,
+            Entity: "Negative Keyword",
+            Operation: "Create",
+            "Campaign ID": campaignKey,
+            "Ad Group ID": adGroupKey,
+            "Campaign Name": campaignName,
+            "Ad Group Name": adGroupName,
+            State: state,
+            "Keyword Text": keyword,
+            "Match Type": "negativePhrase"
+          }));
+        });
+
+        for (let groupIndex = 2; groupIndex <= adGroupCount; groupIndex += 1) {
+          const copiedAdGroupName = `${adGroupName}-${groupIndex}`;
+          const copiedAdGroupKey = `${campaignKey}-${copiedAdGroupName}`;
+
+          rows.push(compactRow({
+            Product: product,
+            Entity: "Ad Group",
+            Operation: "Create",
+            "Campaign ID": campaignKey,
+            "Ad Group ID": copiedAdGroupKey,
+            "Campaign Name": campaignName,
+            "Ad Group Name": copiedAdGroupName,
+            State: state,
+            "Ad Group Default Bid": campaign.defaultBid
+          }));
+
+          products.forEach(item => {
+            rows.push(compactRow({
+              Product: product,
+              Entity: "Product Ad",
+              Operation: "Create",
+              "Campaign ID": campaignKey,
+              "Ad Group ID": copiedAdGroupKey,
+              "Campaign Name": campaignName,
+              "Ad Group Name": copiedAdGroupName,
+              State: state,
+              SKU: item.sku
+            }));
+          });
+
+          if (campaign.type === "manual-keyword") {
+            const copiedMatches = [];
+            if (campaign.matchBroad) copiedMatches.push("broad");
+            if (campaign.matchPhrase) copiedMatches.push("phrase");
+            if (campaign.matchExact) copiedMatches.push("exact");
+
+            splitLines(campaign.keywords).forEach(keyword => {
+              copiedMatches.forEach(match => {
+                rows.push(compactRow({
+                  Product: product,
+                  Entity: "Keyword",
+                  Operation: "Create",
+                  "Campaign ID": campaignKey,
+                  "Ad Group ID": copiedAdGroupKey,
+                  "Campaign Name": campaignName,
+                  "Ad Group Name": copiedAdGroupName,
+                  State: state,
+                  Bid: targetBid,
+                  "Keyword Text": keyword,
+                  "Match Type": match
+                }));
+              });
+            });
+          }
+
+          if (campaign.type === "manual-product") {
+            splitLines(campaign.productTargets).map(normalizeAsin).forEach(asin => {
+              rows.push(compactRow({
+                Product: product,
+                Entity: "Product Targeting",
+                Operation: "Create",
+                "Campaign ID": campaignKey,
+                "Ad Group ID": copiedAdGroupKey,
+                "Campaign Name": campaignName,
+                "Ad Group Name": copiedAdGroupName,
+                State: state,
+                Bid: targetBid,
+                "Product Targeting Expression": `asin="${asin}"`
+              }));
+            });
+          }
+
+          if (campaign.type === "auto") {
+            [
+              { expression: "close-match", enabled: campaign.autoClose },
+              { expression: "loose-match", enabled: campaign.autoLoose },
+              { expression: "substitutes", enabled: campaign.autoSubstitutes },
+              { expression: "complements", enabled: campaign.autoComplements }
+            ].forEach(target => {
+              rows.push(compactRow({
+                Product: product,
+                Entity: "Product Targeting",
+                Operation: "Create",
+                "Campaign ID": campaignKey,
+                "Ad Group ID": copiedAdGroupKey,
+                "Campaign Name": campaignName,
+                "Ad Group Name": copiedAdGroupName,
+                State: target.enabled ? "Enabled" : "Paused",
+                Bid: targetBid,
+                "Product Targeting Expression": target.expression
+              }));
+            });
+          }
+
+          splitLines(campaign.negativeExact).forEach(keyword => {
+            rows.push(compactRow({
+              Product: product,
+              Entity: "Negative Keyword",
+              Operation: "Create",
+              "Campaign ID": campaignKey,
+              "Ad Group ID": copiedAdGroupKey,
+              "Campaign Name": campaignName,
+              "Ad Group Name": copiedAdGroupName,
+              State: state,
+              "Keyword Text": keyword,
+              "Match Type": "negativeExact"
+            }));
+          });
+
+          splitLines(campaign.negativePhrase).forEach(keyword => {
+            rows.push(compactRow({
+              Product: product,
+              Entity: "Negative Keyword",
+              Operation: "Create",
+              "Campaign ID": campaignKey,
+              "Ad Group ID": copiedAdGroupKey,
+              "Campaign Name": campaignName,
+              "Ad Group Name": copiedAdGroupName,
+              State: state,
+              "Keyword Text": keyword,
+              "Match Type": "negativePhrase"
+            }));
+          });
+        }
+
+        if (campaign.topSearchPct) {
+          rows.push(compactRow({
+            Product: product,
+            Entity: "Bidding Adjustment",
+            Operation: "Create",
+            "Campaign ID": campaignKey,
+            "Campaign Name": campaignName,
+            Placement: "Placement Top",
+            Percentage: campaign.topSearchPct
+          }));
+        }
+
+        if (campaign.restSearchPct) {
+          rows.push(compactRow({
+            Product: product,
+            Entity: "Bidding Adjustment",
+            Operation: "Create",
+            "Campaign ID": campaignKey,
+            "Campaign Name": campaignName,
+            Placement: "Placement Rest of Search",
+            Percentage: campaign.restSearchPct
+          }));
+        }
+
+        if (campaign.productPagePct) {
+          rows.push(compactRow({
+            Product: product,
+            Entity: "Bidding Adjustment",
+            Operation: "Create",
+            "Campaign ID": campaignKey,
+            "Campaign Name": campaignName,
+            Placement: "Placement Product Page",
+            Percentage: campaign.productPagePct
+          }));
+        }
+      });
+
+      return { rows, warnings };
+    }
+
+    function compactRow(row) {
+      const cleaned = {};
+      Object.keys(row).forEach(key => {
+        if (row[key] !== undefined && row[key] !== null && row[key] !== "") {
+          cleaned[key] = row[key];
+        }
+      });
+      return cleaned;
+    }
+
+    function normalizeColumnName(value) {
+      return String(value || "")
+        .replace(/\s+/g, " ")
+        .replace(/\(read only\)/ig, "")
+        .trim()
+        .toLowerCase();
+    }
+
+    function rowValue(row, column) {
+      if (Object.prototype.hasOwnProperty.call(row, column)) return row[column] || "";
+      const wanted = normalizeColumnName(column);
+      const aliases = {
+        "campaign daily budget": "Daily Budget",
+        "campaign start date": "Start Date",
+        "campaign end date": "End Date",
+        "campaign targeting type": "Targeting Type",
+        "campaign bidding strategy": "Bidding Strategy",
+        "bid plus": "Bidding Strategy",
+        "placement type": "Placement",
+        "increase bids by placement": "Percentage",
+        "product targeting expression type": "Product Targeting Expression"
+      };
+      if (aliases[wanted]) return row[aliases[wanted]] || "";
+      const sourceKey = Object.keys(row).find(key => normalizeColumnName(key) === wanted);
+      return sourceKey ? row[sourceKey] || "" : "";
+    }
+
+    function toCsv(rows, columns) {
+      const lines = [columns.map(csvCell).join(",")];
+      rows.forEach(row => {
+        lines.push(columns.map(col => csvCell(rowValue(row, col))).join(","));
+      });
+      return "\ufeff" + lines.join("\r\n");
+    }
+
+    function csvCell(value) {
+      const text = String(value ?? "");
+      if (/[",\r\n]/.test(text)) {
+        return `"${text.replace(/"/g, '""')}"`;
+      }
+      return text;
+    }
+
+    function refresh() {
+      const { rows, warnings } = buildRows();
+      const columns = parseColumns();
+      document.querySelector("#rowCount").textContent = rows.length;
+      document.querySelector("#campaignCount").textContent = campaigns.length;
+      document.querySelector("#warningCount").textContent = warnings.length;
+      renderMessages(warnings, rows.length);
+      renderPreview(rows, columns);
+      document.querySelector("#copyCsv").disabled = rows.length === 0;
+      document.querySelector("#downloadCsv").disabled = rows.length === 0;
+      return { rows, columns, warnings };
+    }
+
+    function renderMessages(warnings, rowCount) {
+      const messages = document.querySelector("#messages");
+      if (!warnings.length && rowCount > 0) {
+        messages.innerHTML = `<div class="notice ok">校验通过，可下载 CSV。</div>`;
+        return;
+      }
+
+      if (!rowCount) {
+        messages.innerHTML = `<div class="notice warn">请至少保留一个广告方案。</div>`;
+        return;
+      }
+
+      messages.innerHTML = warnings.slice(0, 8)
+        .map(text => `<div class="notice warn">${escapeHtml(text)}</div>`)
+        .join("");
+      if (warnings.length > 8) {
+        messages.insertAdjacentHTML("beforeend", `<div class="notice warn">还有 ${warnings.length - 8} 条提醒未显示。</div>`);
+      }
+    }
+
+    function renderPreview(rows, columns) {
+      const table = document.querySelector("#previewTable");
+      const previewRows = rows.slice(0, 120);
+      const head = `<thead><tr>${columns.map(col => `<th>${escapeHtml(col)}</th>`).join("")}</tr></thead>`;
+      const body = previewRows.length
+        ? `<tbody>${previewRows.map(row => `<tr>${columns.map(col => {
+            const value = rowValue(row, col);
+            return `<td class="${value ? "" : "empty"}">${escapeHtml(value || "·")}</td>`;
+          }).join("")}</tr>`).join("")}</tbody>`
+        : `<tbody><tr><td class="empty" colspan="${columns.length}">暂无数据</td></tr></tbody>`;
+      table.innerHTML = head + body;
+    }
+
+    function readFormIntoState(event) {
+      const target = event.target;
+      const id = target.dataset.id;
+      const key = target.dataset.key;
+      if (!id || !key) return;
+
+      const campaign = campaigns.find(item => item.id === id);
+      if (!campaign) return;
+
+      if (target.type === "checkbox") {
+        campaign[key] = target.checked;
+      } else {
+        campaign[key] = target.value;
+      }
+
+      if (key === "audienceId") {
+        campaign.shopperCohortType = campaign.audienceId ? SHOPPER_COHORT_TYPE : "";
+      }
+
+      if (key === "type") {
+        campaign.targetingType = campaign.type === "auto" ? "Auto" : "Manual";
+        if (campaign.type === "auto") {
+          campaign.matchBroad = false;
+          campaign.matchPhrase = false;
+          campaign.matchExact = false;
+        }
+        if (campaign.type === "manual-keyword" && !campaign.matchBroad && !campaign.matchPhrase && !campaign.matchExact) {
+          campaign.matchBroad = true;
+          campaign.matchPhrase = true;
+          campaign.matchExact = true;
+        }
+        renderCampaigns();
+      }
+
+      refresh();
+    }
+
+    function makeKeywordExample() {
+      return {
+        ...newCampaign("manual-keyword"),
+        campaignName: "SP-KW-Example",
+        skus: "SKU-001,SKU-002",
+        keywords: "stainless steel water bottle\ninsulated tumbler\ntravel coffee mug",
+        targetBid: "0.75,0.85",
+        topSearchPct: "20"
+      };
+    }
+
+    function makeProductExample() {
+      return {
+        ...newCampaign("manual-product"),
+        campaignName: "SP-PAT-Example",
+        skus: "SKU-001",
+        productTargets: "B0EXAMPLE01\nB0EXAMPLE02",
+        targetBid: "0.8",
+        productPagePct: "15"
+      };
+    }
+
+    function makeAutoExample() {
+      return {
+        ...newCampaign("auto"),
+        campaignName: "SP-Auto-Example",
+        skus: "SKU-001,SKU-002",
+        autoClose: true,
+        autoLoose: true,
+        autoSubstitutes: false,
+        autoComplements: false,
+        targetBid: "0.7",
+        restSearchPct: "10"
+      };
+    }
+
+    function loadExample(items) {
+      campaigns = items;
+      renderCampaigns();
+      refresh();
+    }
+
+    function download(filename, text, type) {
+      const blob = new Blob([text], { type });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function filename(ext) {
+      const tag = document.querySelector("#accountTag").value.trim();
+      const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 16);
+      return `${tag ? tag + "-" : ""}amazon-sp-bulk-${stamp}.${ext}`;
+    }
+
+    campaignList.addEventListener("input", readFormIntoState);
+    campaignList.addEventListener("change", readFormIntoState);
+    campaignList.addEventListener("click", event => {
+      const button = event.target.closest("button[data-action]");
+      if (!button) return;
+      const id = button.dataset.id;
+      const action = button.dataset.action;
+      const index = campaigns.findIndex(item => item.id === id);
+      if (index < 0) return;
+
+      if (action === "remove") {
+        campaigns.splice(index, 1);
+        if (!campaigns.length) campaigns.push(newCampaign());
+      }
+
+      if (action === "duplicate") {
+        const copy = JSON.parse(JSON.stringify(campaigns[index]));
+        copy.id = uid();
+        copy.campaignName = `${copy.campaignName}-Copy`;
+        campaigns.splice(index + 1, 0, copy);
+      }
+
+      renderCampaigns();
+      refresh();
+    });
+
+    document.querySelectorAll("[data-add-type]").forEach(button => {
+      button.addEventListener("click", () => {
+        campaigns.push(newCampaign(button.dataset.addType));
+        renderCampaigns();
+        refresh();
+      });
+    });
+
+    document.querySelector("#loadKeywordExample").addEventListener("click", () => {
+      loadExample([makeKeywordExample()]);
+    });
+
+    document.querySelector("#loadProductExample").addEventListener("click", () => {
+      loadExample([makeProductExample()]);
+    });
+
+    document.querySelector("#loadMixedExample").addEventListener("click", () => {
+      loadExample([makeKeywordExample(), makeProductExample(), makeAutoExample()]);
+    });
+
+    document.querySelector("#resetAll").addEventListener("click", () => {
+      document.querySelector("#accountTag").value = "";
+      document.querySelector("#defaultState").value = "Enabled";
+      document.querySelector("#defaultBidding").value = "Dynamic bids - down only";
+      activePreset = "manual-keyword";
+      campaigns = [newCampaign("manual-keyword")];
+      renderCampaigns();
+      refresh();
+    });
+
+    ["#accountTag", "#defaultState", "#defaultBidding"].forEach(selector => {
+      document.querySelector(selector).addEventListener("input", refresh);
+      document.querySelector(selector).addEventListener("change", refresh);
+    });
+
+    document.querySelector("#downloadCsv").addEventListener("click", () => {
+      const { rows, columns } = refresh();
+      download(filename("csv"), toCsv(rows, columns), "text/csv;charset=utf-8");
+    });
+
+    document.querySelector("#copyCsv").addEventListener("click", async () => {
+      const { rows, columns } = refresh();
+      const csv = toCsv(rows, columns).replace(/^\ufeff/, "");
+      try {
+        await navigator.clipboard.writeText(csv);
+        alert("CSV 已复制。");
+      } catch (error) {
+        alert("复制失败，请使用下载 CSV。");
+      }
+    });
+
+    document.querySelector("#togglePreview").addEventListener("click", event => {
+      const panel = event.target.closest(".panel");
+      const collapsed = panel.classList.toggle("preview-collapsed");
+      event.target.textContent = collapsed ? "展开预览" : "折叠预览";
+    });
+
+    document.querySelector("#backToTop").addEventListener("click", () => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
+    campaigns = [newCampaign("manual-keyword")];
+    renderCampaigns();
+    refresh();
+  </script>
+</body>
+</html>
